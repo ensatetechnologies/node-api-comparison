@@ -1,0 +1,102 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: api_mongodb
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: node_api_comparison
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - api_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: api_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - api_network
+
+  express-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - SERVER_TYPE=express
+    container_name: express_api
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - EXPRESS_PORT=3000
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017/node_api_comparison?authSource=admin
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=change-this-secret-in-production
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - api_network
+    volumes:
+      - ./logs:/app/logs
+
+  fastify-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - SERVER_TYPE=fastify
+    container_name: fastify_api
+    restart: always
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - FASTIFY_PORT=3001
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017/node_api_comparison?authSource=admin
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=change-this-secret-in-production
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - api_network
+    volumes:
+      - ./logs:/app/logs
+
+  nginx:
+    image: nginx:alpine
+    container_name: api_nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - express-api
+      - fastify-api
+    networks:
+      - api_network
+
+networks:
+  api_network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
+  redis_data:
